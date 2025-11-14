@@ -1,0 +1,82 @@
+/**
+ * Strike Out Attributes - Frontend Styles
+ */
+
+/* Estilo base para elementos tachados */
+.strikeout-unavailable {
+    position: relative;
+    opacity: 0.5;
+}
+
+/* Línea diagonal de tachado */
+.strikeout-unavailable::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background-color: var(--strikeout-line-color, #ff0000);
+    transform: translateY(-50%) rotate(-15deg);
+    pointer-events: none;
+    z-index: 1;
+}
+
+/* Deshabilitar clicks si está configurado */
+.strikeout-unavailable.strikeout-no-click {
+    pointer-events: none;
+    cursor: not-allowed;
+}
+
+/* Popup tooltip */
+.strikeout-popup {
+    position: fixed;
+    background: rgba(0, 0, 0, 0.85);
+    color: white;
+    padding: 8px 12px;
+    border-radius: 4px;
+    font-size: 13px;
+    z-index: 9999;
+    pointer-events: none;
+    white-space: nowrap;
+    display: none;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+.strikeout-popup.show {
+    display: block;
+}
+
+/* Compatibilidad con diferentes themes */
+
+/* Theme Classic / Warehouse */
+.product-variants .input-radio + span.strikeout-unavailable,
+.product-variants .input-color.strikeout-unavailable {
+    position: relative;
+}
+
+/* Para selectores de color tipo cuadrado */
+.product-variants .input-color.strikeout-unavailable::before {
+    border-radius: 50%;
+}
+
+/* Para botones de talla */
+.product-variants-item input[type="radio"] + span.strikeout-unavailable {
+    background-color: transparent;
+}
+
+/* Optima Theme compatibility */
+.product-variants .product-variants-item label.strikeout-unavailable {
+    position: relative;
+}
+
+/* Para imágenes de color en Warehouse */
+.product-variants .input-color img.strikeout-unavailable::before {
+    border-radius: inherit;
+}
+
+/* Asegurar que el tachado sea visible sobre imágenes */
+.strikeout-unavailable img::before {
+    background-color: var(--strikeout-line-color, #ff0000);
+    opacity: 1;
+}
