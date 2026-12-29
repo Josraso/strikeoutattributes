@@ -15,11 +15,18 @@ require_once dirname(__FILE__) . '/classes/StrikeoutattributesUpdater.php';
 
 class StrikeOutAttributes extends Module
 {
+    /**
+     * Versión en el nombre de front-X.js y front-X.css. Al cambiar cualquiera de los dos hay
+     * que renombrarlos y subirla: así ni el navegador ni la caché de PrestaShop (CCC) sirven
+     * el archivo antiguo con los datos nuevos.
+     */
+    const ASSETS_VERSION = '1.2.1';
+
     public function __construct()
     {
         $this->name = 'strikeoutattributes';
         $this->tab = 'front_office_features';
-        $this->version = '1.2.0';
+        $this->version = '1.2.1';
         $this->author = 'josra';
         $this->need_instance = 0;
         $this->ps_versions_compliancy = [
@@ -468,13 +475,13 @@ class StrikeOutAttributes extends Module
 
         $controller->registerStylesheet(
             'strikeoutattributes-css',
-            'modules/' . $this->name . '/views/css/front.css',
+            'modules/' . $this->name . '/views/css/front-' . self::ASSETS_VERSION . '.css',
             ['media' => 'all', 'priority' => 150]
         );
 
         $controller->registerJavascript(
             'strikeoutattributes-js',
-            'modules/' . $this->name . '/views/js/front.js',
+            'modules/' . $this->name . '/views/js/front-' . self::ASSETS_VERSION . '.js',
             ['position' => 'bottom', 'priority' => 150]
         );
 

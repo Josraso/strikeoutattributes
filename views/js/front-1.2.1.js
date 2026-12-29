@@ -138,14 +138,15 @@ document.addEventListener('DOMContentLoaded', function () {
         if (image.zoom && element.getAttribute('data-strikeout-zoom') !== image.zoom) {
             element.setAttribute('data-strikeout-zoom', image.zoom);
         }
-        if (!replace || element.classList.contains('strikeout-image')) {
+        const background = 'url("' + image.url + '")';
+        if (!replace || (element.classList.contains('strikeout-image') && element.style.backgroundImage === background)) {
             return;
         }
         element.classList.add('strikeout-image');
         if (className) {
             element.classList.add(className);
         }
-        element.style.setProperty('background-image', 'url("' + image.url + '")', 'important');
+        element.style.setProperty('background-image', background, 'important');
         if (!element.title) {
             element.title = image.name;
         }
@@ -166,7 +167,9 @@ document.addEventListener('DOMContentLoaded', function () {
                     return item.id === id;
                 });
                 if (image) {
-                    setImage(element.querySelector('.color') || element, image, config.colorImage);
+                    // En Hummingbird el cuadrado de color está dentro del label
+                    const inner = element.tagName === 'LABEL' && element.querySelector('.color');
+                    setImage(inner || element, image, config.colorImage);
                 }
                 element.strikeout = { root: root, group: group.id, id: id };
                 setState(element, input, getBox(input, element), state, enabled && !state.available, input.checked);
@@ -257,8 +260,8 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!input || !form.querySelector('[name^="group["]')) {
                 return;
             }
-            found = true;
             const id = Number(input.value);
+            found = found || (config.products.length > 0 && config.products[0].id === id);
             const product = products.get(id);
             if (product && product.groups) {
                 updateForm(form, product);

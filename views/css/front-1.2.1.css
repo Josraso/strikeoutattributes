@@ -100,8 +100,8 @@ a.strikeout-image-list {
     height: var(--strikeout-list-size, 30px) !important;
 }
 
-/* El hueco del tema suele ser más pequeño que la foto */
-label:has(> .strikeout-image) {
+/* Hummingbird: el hueco del color es más pequeño que la foto */
+.input-color__label:has(> .strikeout-image) {
     width: auto !important;
     height: auto !important;
 }

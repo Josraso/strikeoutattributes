@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.1 — 2026-12-30
+
+- Corregido: tras actualizar podían dejar de verse las fotos de los colores y el tachado, porque el navegador o la caché de PrestaShop seguían usando los archivos de la versión anterior. Ya no hace falta vaciar la caché.
+- La foto se coloca en la ficha igual que en la 1.1.0.
+
 ## 1.2.0 — 2026-12-30
 
 - Foto ampliada al pasar el ratón por un color, con tamaño configurable.
