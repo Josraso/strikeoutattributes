@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0 — 2026-12-30
+
+- Foto ampliada al pasar el ratón por un color, con tamaño configurable.
+- Lo agotado se puede tachar, solo atenuar u ocultar.
+- «Últimas unidades»: marca las tallas a las que les queda poco stock, a partir del número que elijas.
+- Enlace «Avísame cuando haya stock» al tocar una talla agotada (necesita el módulo ps_waitlist).
+- Todos los textos que ve el cliente se escriben en cada idioma. El texto que ya tuvieras puesto se conserva.
+- El módulo funciona también en la vista rápida.
+- Fotos de los colores en los listados de productos.
+- Configuración ordenada en tres bloques.
+
 ## 1.1.0 — 2026-12-30
 
 - Corregido el tachado: las tallas y colores agotados no se tachaban en un PrestaShop estándar. Ahora se usa el stock real de cada combinación.

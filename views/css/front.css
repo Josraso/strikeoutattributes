@@ -8,7 +8,7 @@
     opacity: 0.5;
 }
 
-.strikeout-unavailable::before {
+.strikeout-mode-strike .strikeout-unavailable::before {
     content: '';
     position: absolute;
     top: 50%;
@@ -30,9 +30,53 @@ input[data-strikeout-disabled] {
     pointer-events: none;
 }
 
+input[data-strikeout-disabled] + .strikeout-unavailable {
+    pointer-events: auto !important;
+}
+
+.strikeout-hidden {
+    display: none !important;
+}
+
+/* Últimas unidades: punto en la esquina */
+.strikeout-low {
+    position: relative;
+}
+
+.strikeout-low::after {
+    content: '';
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: #e67e00;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.strikeout-info {
+    clear: both;
+    padding: 6px 0;
+    font-size: 14px;
+}
+
+.strikeout-info a {
+    text-decoration: underline;
+}
+
+.strikeout-info-low {
+    color: #a85400;
+    font-weight: 600;
+}
+
 /* En los desplegables no se puede dibujar la línea */
 option.strikeout-unavailable {
     color: #999;
+}
+
+.strikeout-mode-strike option.strikeout-unavailable {
     text-decoration: line-through;
 }
 
@@ -51,7 +95,19 @@ option.strikeout-unavailable {
     font-size: 0 !important;
 }
 
-input:checked + .strikeout-image {
+a.strikeout-image-list {
+    width: var(--strikeout-list-size, 30px) !important;
+    height: var(--strikeout-list-size, 30px) !important;
+}
+
+/* El hueco del tema suele ser más pequeño que la foto */
+label:has(> .strikeout-image) {
+    width: auto !important;
+    height: auto !important;
+}
+
+input:checked + .strikeout-image,
+input:checked + label .strikeout-image {
     outline: 2px solid currentColor;
     outline-offset: 1px;
 }
@@ -73,4 +129,28 @@ input:checked + .strikeout-image {
 
 .strikeout-popup.show {
     display: block;
+}
+
+.strikeout-popup [hidden] {
+    display: none !important;
+}
+
+.strikeout-popup-zoom {
+    padding: 6px;
+    background: #fff;
+    color: #222;
+}
+
+.strikeout-popup img {
+    display: block;
+    width: var(--strikeout-zoom-size, 250px);
+    max-width: calc(100vw - 40px);
+    max-height: calc(100vh - 80px);
+    object-fit: contain;
+}
+
+.strikeout-popup-zoom span {
+    display: block;
+    padding: 6px 4px 2px;
+    text-align: center;
 }
