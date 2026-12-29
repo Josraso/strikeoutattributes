@@ -2,7 +2,7 @@
 /**
  * Strike Out Attributes Module
  *
- * @author    Tu Nombre
+ * @author    josra
  * @copyright Copyright (c) 2024
  * @license   Academic Free License (AFL 3.0)
  */
@@ -11,14 +11,16 @@ if (!defined('_PS_VERSION_')) {
     exit;
 }
 
+require_once dirname(__FILE__) . '/classes/StrikeoutattributesUpdater.php';
+
 class StrikeOutAttributes extends Module
 {
     public function __construct()
     {
         $this->name = 'strikeoutattributes';
         $this->tab = 'front_office_features';
-        $this->version = '1.0.0';
-        $this->author = 'Tu Nombre';
+        $this->version = '1.0.1';
+        $this->author = 'josra';
         $this->need_instance = 0;
         $this->ps_versions_compliancy = [
             'min' => '1.7.0.0',
@@ -39,6 +41,7 @@ class StrikeOutAttributes extends Module
         return parent::install()
             && $this->registerHook('displayHeader')
             && $this->registerHook('displayFooterProduct')
+            && $this->getUpdater()->registerHooks()
             && Configuration::updateValue('STRIKEOUT_ENABLE_SIZE', 1)
             && Configuration::updateValue('STRIKEOUT_ENABLE_COLOR', 1)
             && Configuration::updateValue('STRIKEOUT_LINE_COLOR', '#ff0000')
@@ -49,6 +52,12 @@ class StrikeOutAttributes extends Module
 
     public function uninstall()
     {
+        $this->getUpdater()->notifyUninstall();
+        Configuration::deleteByName('STRIKEOUTATTRIBUTES_UPD_TS');
+        Configuration::deleteByName('STRIKEOUTATTRIBUTES_UPD_INFO');
+        Configuration::deleteByName('STRIKEOUTATTRIBUTES_UPD_SU');
+        Configuration::deleteByName('STRIKEOUTATTRIBUTES_UPD_LT');
+
         return Configuration::deleteByName('STRIKEOUT_ENABLE_SIZE')
             && Configuration::deleteByName('STRIKEOUT_ENABLE_COLOR')
             && Configuration::deleteByName('STRIKEOUT_LINE_COLOR')
@@ -58,9 +67,44 @@ class StrikeOutAttributes extends Module
             && parent::uninstall();
     }
 
+    public function getUpdater()
+    {
+        return new StrikeoutattributesUpdater($this);
+    }
+
+    /** Aviso periódico al servidor de actualizaciones (solo en el back-office) */
+    public function hookActionAdminControllerSetMedia($params)
+    {
+        $this->getUpdater()->maybePing();
+    }
+
+    /** PS 8.1+: la versión nueva aparece en Gestor de módulos > Actualizaciones */
+    public function hookActionListModules($params)
+    {
+        return $this->getUpdater()->getNativeModuleList();
+    }
+
+    /**
+     * URL completa de la configuración. En PS 9 el POST solo funciona por la ruta
+     * Symfony; en 1.7 y 8 una URL relativa da 404.
+     */
+    protected function getModuleUrl()
+    {
+        if (version_compare(_PS_VERSION_, '9.0.0', '>=')) {
+            return $this->context->link->getAdminLink('AdminModules', true, [
+                'route' => 'admin_module_configure_action',
+                'module_name' => $this->name,
+            ]);
+        }
+
+        return Tools::getShopDomainSsl(true) . __PS_BASE_URI__ . basename(_PS_ADMIN_DIR_)
+            . '/index.php?controller=AdminModules&configure=' . $this->name;
+    }
+
     public function getContent()
     {
-        $output = '';
+        $updater = $this->getUpdater();
+        $output = $updater->processRequest();
 
         if (Tools::isSubmit('submitStrikeOutAttributes')) {
             Configuration::updateValue('STRIKEOUT_ENABLE_SIZE', (int)Tools::getValue('STRIKEOUT_ENABLE_SIZE'));
@@ -73,7 +117,13 @@ class StrikeOutAttributes extends Module
             $output .= $this->displayConfirmation($this->l('Configuración actualizada correctamente'));
         }
 
-        return $output . $this->displayForm();
+        $info = $updater->getInfo();
+        $panel = $updater->renderPanel();
+        $form = $this->displayForm();
+
+        return !empty($info['update_available'])
+            ? $output . $panel . $form
+            : $output . $form . $panel;
     }
 
     public function displayForm()
@@ -190,8 +240,7 @@ class StrikeOutAttributes extends Module
         $helper->allow_employee_form_lang = (int)Configuration::get('PS_BO_ALLOW_EMPLOYEE_FORM_LANG');
         $helper->identifier = $this->identifier;
         $helper->submit_action = 'submitStrikeOutAttributes';
-        $helper->currentIndex = $this->context->link->getAdminLink('AdminModules', false)
-            . '&configure=' . $this->name . '&tab_module=' . $this->tab . '&module_name=' . $this->name;
+        $helper->currentIndex = $this->getModuleUrl();
         $helper->token = Tools::getAdminTokenLite('AdminModules');
         $helper->tpl_vars = [
             'fields_value' => [
