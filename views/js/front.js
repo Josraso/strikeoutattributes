@@ -1,305 +1,178 @@
 /**
  * Strike Out Attributes - Frontend Logic
+ *
+ * Los datos (combinaciones con su disponibilidad y fotos de los colores) los
+ * prepara el módulo en PHP y llegan en window.strikeoutConfig.
  */
-
-document.addEventListener('DOMContentLoaded', function() {
-    
-    // Verificar que estamos en una página de producto
-    if (typeof prestashop === 'undefined' || !prestashop.page || prestashop.page.page_name !== 'product') {
+document.addEventListener('DOMContentLoaded', function () {
+    const config = window.strikeoutConfig;
+    if (!config || !config.product) {
         return;
     }
 
-    const config = window.strikeoutConfig || {
-        enableSize: true,
-        enableColor: true,
-        lineColor: '#ff0000',
-        allowClick: false,
-        showPopup: true,
-        popupText: 'Esta opción no está disponible'
-    };
-
-    // Aplicar color de línea personalizado
-    document.documentElement.style.setProperty('--strikeout-line-color', config.lineColor);
-
-    // Crear popup tooltip si está habilitado
+    const product = config.product;
     let popup = null;
-    if (config.showPopup) {
-        popup = document.createElement('div');
-        popup.className = 'strikeout-popup';
-        popup.textContent = config.popupText;
-        document.body.appendChild(popup);
-    }
+    let popupTimer = null;
 
-    /**
-     * Función principal para actualizar el tachado
-     */
-    function updateStrikeOut() {
-        if (!prestashop.product || !prestashop.product.attributes) {
-            return;
-        }
+    document.documentElement.style.setProperty('--strikeout-line-color', config.lineColor);
+    document.documentElement.style.setProperty('--strikeout-image-size', config.imageSize + 'px');
 
-        const productForUpdate = prestashop.product;
-        const groups = productForUpdate.attributes || {};
-        const currentSelection = getCurrentSelection();
-
-        // Procesar cada grupo de atributos
-        Object.keys(groups).forEach(function(groupId) {
-            const group = groups[groupId];
-            const isColorGroup = isColorAttributeGroup(group);
-            const isSizeGroup = !isColorGroup; // Asumimos que si no es color, es talla
-
-            Object.keys(group.attributes).forEach(function(attrId) {
-                const attribute = group.attributes[attrId];
-                const element = findAttributeElement(groupId, attrId);
-                
-                if (!element) return;
-
-                let shouldStrike = false;
-
-                if (isColorGroup && config.enableColor) {
-                    // Lógica para colores: tachar si no hay stock en ninguna talla
-                    shouldStrike = !hasStockInAnySizeCombination(attrId, productForUpdate);
-                } else if (isSizeGroup && config.enableSize) {
-                    // Lógica para tallas: tachar si no hay stock en el color seleccionado
-                    const selectedColor = currentSelection.color;
-                    if (selectedColor) {
-                        shouldStrike = !hasStockForColorSizeCombination(selectedColor, attrId, productForUpdate);
-                    }
-                }
-
-                applyStrikeOut(element, shouldStrike);
-            });
+    /** Bloques de atributos de este producto (no los de una vista rápida de otro) */
+    function getRoots() {
+        const forms = Array.from(document.querySelectorAll('form')).filter(function (form) {
+            const id = form.querySelector('input[name="id_product"]');
+            return id && Number(id.value) === product.id && form.querySelector('[name^="group["]');
         });
+        return forms.length ? forms : Array.from(document.querySelectorAll('.product-variants'));
     }
 
-    /**
-     * Detecta si un grupo es de color
-     */
-    function isColorAttributeGroup(group) {
-        // Verificar por nombre del grupo (ajustar según idioma)
-        const colorNames = ['color', 'colour', 'couleur', 'farbe'];
-        const groupNameLower = (group.name || '').toLowerCase();
-        
-        if (colorNames.some(name => groupNameLower.includes(name))) {
-            return true;
-        }
-
-        // Verificar si tiene atributos con el atributo de color
-        const firstAttr = Object.values(group.attributes)[0];
-        return firstAttr && (firstAttr.html_color_code || firstAttr.texture);
-    }
-
-    /**
-     * Obtiene la selección actual del usuario
-     */
-    function getCurrentSelection() {
-        const selection = { color: null, size: null };
-        
-        if (!prestashop.product || !prestashop.product.attributes) {
-            return selection;
-        }
-
-        Object.keys(prestashop.product.attributes).forEach(function(groupId) {
-            const group = prestashop.product.attributes[groupId];
-            const isColor = isColorAttributeGroup(group);
-            
-            // Buscar el atributo seleccionado
-            Object.keys(group.attributes).forEach(function(attrId) {
-                const element = findAttributeElement(groupId, attrId);
-                if (element && isElementSelected(element)) {
-                    if (isColor) {
-                        selection.color = attrId;
-                    } else {
-                        selection.size = attrId;
-                    }
-                }
-            });
+    function getSelection(root) {
+        const selection = {};
+        product.groups.forEach(function (group) {
+            const field = root.querySelector('input[name="group[' + group.id + ']"]:checked, select[name="group[' + group.id + ']"]');
+            if (field && field.value) {
+                selection[group.id] = Number(field.value);
+            }
         });
-
         return selection;
     }
 
     /**
-     * Verifica si un elemento está seleccionado
+     * Un color está disponible si queda stock en alguna de sus combinaciones. El resto,
+     * si queda con el color elegido y con lo elegido en los grupos anteriores. No se mira
+     * lo elegido en los grupos posteriores: el cliente podría quedarse sin salida.
      */
-    function isElementSelected(element) {
-        if (element.tagName === 'INPUT') {
-            return element.checked;
-        }
-        return element.classList.contains('active') || 
-               element.classList.contains('selected') ||
-               element.getAttribute('aria-checked') === 'true';
-    }
-
-    /**
-     * Busca el elemento DOM del atributo
-     */
-    function findAttributeElement(groupId, attrId) {
-        // Intentar varios selectores para compatibilidad con diferentes themes
-        const selectors = [
-            `input[name="group[${groupId}]"][value="${attrId}"]`,
-            `input[data-product-attribute="${groupId}"][value="${attrId}"]`,
-            `[data-product-attribute="${attrId}"]`,
-            `.input-color[data-value="${attrId}"]`,
-            `.product-variants-item input[value="${attrId}"]`
-        ];
-
-        for (let selector of selectors) {
-            let element = document.querySelector(selector);
-            if (element) {
-                // Si es un input radio, buscar el span/label asociado
-                if (element.tagName === 'INPUT') {
-                    const label = element.nextElementSibling || 
-                                  element.closest('label') ||
-                                  document.querySelector(`label[for="${element.id}"]`);
-                    return label || element;
+    function isAvailable(group, idAttribute, selection) {
+        const fixed = [];
+        if (!group.color) {
+            let before = true;
+            product.groups.forEach(function (other) {
+                if (other.id === group.id) {
+                    before = false;
+                } else if ((other.color || before) && selection[other.id]) {
+                    fixed.push(other.id);
                 }
-                return element;
-            }
+            });
         }
-
-        return null;
-    }
-
-    /**
-     * Verifica si hay stock para cualquier combinación con este color
-     */
-    function hasStockInAnySizeCombination(colorAttrId, product) {
-        const combinations = product.product_combinations || {};
-        
-        return Object.values(combinations).some(function(combination) {
-            return combination.attributes.some(attr => attr == colorAttrId) && 
-                   combination.quantity > 0 &&
-                   combination.available;
+        return product.combinations.some(function (combination) {
+            return combination.available
+                && combination.attributes[group.id] === idAttribute
+                && fixed.every(function (id) {
+                    return combination.attributes[id] === selection[id];
+                });
         });
     }
 
-    /**
-     * Verifica si hay stock para una combinación específica de color y talla
-     */
-    function hasStockForColorSizeCombination(colorAttrId, sizeAttrId, product) {
-        const combinations = product.product_combinations || {};
-        
-        return Object.values(combinations).some(function(combination) {
-            const hasColor = combination.attributes.some(attr => attr == colorAttrId);
-            const hasSize = combination.attributes.some(attr => attr == sizeAttrId);
-            return hasColor && hasSize && combination.quantity > 0 && combination.available;
-        });
+    /** Elemento visible de un input: el que va detrás o su label */
+    function getVisible(input) {
+        return input.nextElementSibling
+            || input.closest('label')
+            || (input.id && document.querySelector('label[for="' + input.id + '"]'))
+            || input;
     }
 
-    /**
-     * Aplica o quita el estilo de tachado
-     */
-    function applyStrikeOut(element, shouldStrike) {
-        if (shouldStrike) {
-            element.classList.add('strikeout-unavailable');
-            
-            if (!config.allowClick) {
-                element.classList.add('strikeout-no-click');
-                
-                // Deshabilitar el input si existe
-                if (element.tagName === 'INPUT') {
-                    element.disabled = true;
-                }
-                const input = element.querySelector('input') || 
-                             element.previousElementSibling;
-                if (input && input.tagName === 'INPUT') {
-                    input.disabled = true;
-                }
+    function setStrike(element, field, strike, selected) {
+        const blocked = strike && !config.allowClick;
+        element.classList.toggle('strikeout-unavailable', strike);
+        element.classList.toggle('strikeout-no-click', blocked);
+        // El elegido nunca se deshabilita: no se enviaría en el formulario.
+        // Solo se vuelve a habilitar lo que deshabilitó el propio módulo.
+        if (blocked && !selected) {
+            if (!field.disabled) {
+                field.disabled = true;
+                field.setAttribute('data-strikeout-disabled', '1');
             }
-
-            // Agregar eventos para el popup
-            if (config.showPopup && popup) {
-                element.addEventListener('mouseenter', showPopup);
-                element.addEventListener('mousemove', movePopup);
-                element.addEventListener('mouseleave', hidePopup);
-            }
-        } else {
-            element.classList.remove('strikeout-unavailable', 'strikeout-no-click');
-            
-            // Rehabilitar el input
-            if (element.tagName === 'INPUT') {
-                element.disabled = false;
-            }
-            const input = element.querySelector('input') || 
-                         element.previousElementSibling;
-            if (input && input.tagName === 'INPUT') {
-                input.disabled = false;
-            }
-
-            // Quitar eventos del popup
-            if (popup) {
-                element.removeEventListener('mouseenter', showPopup);
-                element.removeEventListener('mousemove', movePopup);
-                element.removeEventListener('mouseleave', hidePopup);
-            }
+        } else if (field.hasAttribute('data-strikeout-disabled')) {
+            field.disabled = false;
+            field.removeAttribute('data-strikeout-disabled');
         }
     }
 
-    /**
-     * Funciones para el popup
-     */
-    function showPopup(e) {
-        if (!popup) return;
-        popup.classList.add('show');
-        movePopup(e);
+    function setImage(element, idAttribute) {
+        const image = product.images.find(function (item) {
+            return item.id === idAttribute;
+        });
+        if (!image) {
+            return;
+        }
+        element.classList.add('strikeout-image');
+        element.style.setProperty('background-image', 'url("' + image.url + '")', 'important');
+        element.setAttribute('title', image.name);
     }
 
-    function movePopup(e) {
-        if (!popup) return;
-        popup.style.left = (e.clientX + 10) + 'px';
-        popup.style.top = (e.clientY + 10) + 'px';
+    function update() {
+        hidePopup();
+        getRoots().forEach(function (root) {
+            const selection = getSelection(root);
+            product.groups.forEach(function (group) {
+                const enabled = group.color ? config.enableColor : config.enableSize;
+                const name = '[name="group[' + group.id + ']"]';
+
+                root.querySelectorAll('input' + name).forEach(function (input) {
+                    const id = Number(input.value);
+                    const element = getVisible(input);
+                    if (group.color) {
+                        setImage(element, id);
+                    }
+                    setStrike(element, input, enabled && !isAvailable(group, id, selection), input.checked);
+                });
+                root.querySelectorAll('select' + name + ' option').forEach(function (option) {
+                    if (option.value) {
+                        setStrike(option, option, enabled && !isAvailable(group, Number(option.value), selection), option.selected);
+                    }
+                });
+            });
+        });
     }
 
     function hidePopup() {
-        if (!popup) return;
-        popup.classList.remove('show');
-    }
-
-    /**
-     * Inicializar y escuchar eventos
-     */
-    function init() {
-        // Actualizar al cargar
-        updateStrikeOut();
-
-        // Escuchar cambios en el producto (prestashop events)
-        prestashop.on('updatedProduct', function(event) {
-            setTimeout(updateStrikeOut, 100);
-        });
-
-        // Escuchar clicks en atributos para actualizar dinámicamente
-        document.addEventListener('click', function(e) {
-            const target = e.target.closest('.product-variants-item input, .input-color, [data-product-attribute]');
-            if (target) {
-                setTimeout(updateStrikeOut, 50);
-            }
-        });
-
-        // Observer para detectar cambios en el DOM (para themes dinámicos)
-        const observer = new MutationObserver(function(mutations) {
-            let shouldUpdate = false;
-            mutations.forEach(function(mutation) {
-                if (mutation.addedNodes.length || mutation.attributeName === 'class') {
-                    shouldUpdate = true;
-                }
-            });
-            if (shouldUpdate) {
-                updateStrikeOut();
-            }
-        });
-
-        const productContainer = document.querySelector('.product-variants, #product-variants');
-        if (productContainer) {
-            observer.observe(productContainer, {
-                childList: true,
-                subtree: true,
-                attributes: true,
-                attributeFilter: ['class']
-            });
+        if (popup) {
+            popup.classList.remove('show');
         }
     }
 
-    // Iniciar el módulo
-    init();
+    function showPopup(event) {
+        // Muchos temas ponen el input transparente encima: se busca también desde su label
+        const label = event.target.closest && event.target.closest('label');
+        const element = event.target.closest && (event.target.closest('.strikeout-unavailable')
+            || (label && label.querySelector('.strikeout-unavailable')));
+        if (!element) {
+            hidePopup();
+            return;
+        }
+        popup.classList.add('show');
+        const left = Math.min(event.clientX + 10, window.innerWidth - popup.offsetWidth - 10);
+        popup.style.left = Math.max(10, left) + 'px';
+        popup.style.top = (event.clientY + 15) + 'px';
+    }
+
+    if (config.showPopup && config.popupText) {
+        popup = document.createElement('div');
+        popup.className = 'strikeout-popup';
+        popup.textContent = config.popupText;
+        document.body.appendChild(popup);
+        document.addEventListener('mousemove', showPopup);
+        // En móvil no hay ratón: el aviso sale al tocar y se quita solo
+        document.addEventListener('click', function (event) {
+            showPopup(event);
+            clearTimeout(popupTimer);
+            popupTimer = setTimeout(hidePopup, 2000);
+        });
+    }
+
+    document.addEventListener('change', function (event) {
+        if (event.target.name && event.target.name.indexOf('group[') === 0) {
+            update();
+        }
+    });
+
+    // PrestaShop vuelve a pintar los atributos después de cada cambio
+    if (window.prestashop && typeof window.prestashop.on === 'function') {
+        window.prestashop.on('updatedProduct', function () {
+            update();
+            setTimeout(update, 100);
+        });
+    }
+
+    update();
 });

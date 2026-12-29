@@ -19,7 +19,7 @@ class StrikeOutAttributes extends Module
     {
         $this->name = 'strikeoutattributes';
         $this->tab = 'front_office_features';
-        $this->version = '1.0.1';
+        $this->version = '1.1.0';
         $this->author = 'josra';
         $this->need_instance = 0;
         $this->ps_versions_compliancy = [
@@ -42,12 +42,7 @@ class StrikeOutAttributes extends Module
             && $this->registerHook('displayHeader')
             && $this->registerHook('displayFooterProduct')
             && $this->getUpdater()->registerHooks()
-            && Configuration::updateValue('STRIKEOUT_ENABLE_SIZE', 1)
-            && Configuration::updateValue('STRIKEOUT_ENABLE_COLOR', 1)
-            && Configuration::updateValue('STRIKEOUT_LINE_COLOR', '#ff0000')
-            && Configuration::updateValue('STRIKEOUT_ALLOW_CLICK', 0)
-            && Configuration::updateValue('STRIKEOUT_SHOW_POPUP', 1)
-            && Configuration::updateValue('STRIKEOUT_POPUP_TEXT', 'Esta opción no está disponible');
+            && $this->saveMissingSettings();
     }
 
     public function uninstall()
@@ -58,13 +53,52 @@ class StrikeOutAttributes extends Module
         Configuration::deleteByName('STRIKEOUTATTRIBUTES_UPD_SU');
         Configuration::deleteByName('STRIKEOUTATTRIBUTES_UPD_LT');
 
-        return Configuration::deleteByName('STRIKEOUT_ENABLE_SIZE')
-            && Configuration::deleteByName('STRIKEOUT_ENABLE_COLOR')
-            && Configuration::deleteByName('STRIKEOUT_LINE_COLOR')
-            && Configuration::deleteByName('STRIKEOUT_ALLOW_CLICK')
-            && Configuration::deleteByName('STRIKEOUT_SHOW_POPUP')
-            && Configuration::deleteByName('STRIKEOUT_POPUP_TEXT')
-            && parent::uninstall();
+        foreach (array_keys($this->getDefaults()) as $key) {
+            Configuration::deleteByName($key);
+        }
+
+        return parent::uninstall();
+    }
+
+    /** Ajustes del módulo con su valor por defecto */
+    protected function getDefaults()
+    {
+        return [
+            'STRIKEOUT_ENABLE_SIZE' => 1,
+            'STRIKEOUT_ENABLE_COLOR' => 1,
+            'STRIKEOUT_LINE_COLOR' => '#ff0000',
+            'STRIKEOUT_ALLOW_CLICK' => 0,
+            'STRIKEOUT_SHOW_POPUP' => 1,
+            'STRIKEOUT_POPUP_TEXT' => 'Esta opción no está disponible',
+            'STRIKEOUT_COLOR_IMAGE' => 0,
+            'STRIKEOUT_IMAGE_TYPE' => '',
+            'STRIKEOUT_IMAGE_SIZE' => 50,
+        ];
+    }
+
+    /** Ajustes guardados, completados con los valores por defecto */
+    protected function getSettings()
+    {
+        $settings = [];
+        foreach ($this->getDefaults() as $key => $default) {
+            $value = Configuration::get($key);
+            $settings[$key] = $value === false ? $default : $value;
+        }
+
+        return $settings;
+    }
+
+    /** Guarda los ajustes que falten sin tocar los que ya existen (instalación y actualización) */
+    public function saveMissingSettings()
+    {
+        $ok = true;
+        foreach ($this->getDefaults() as $key => $default) {
+            if (Configuration::get($key) === false) {
+                $ok = Configuration::updateValue($key, $default) && $ok;
+            }
+        }
+
+        return $ok;
     }
 
     public function getUpdater()
@@ -107,14 +141,11 @@ class StrikeOutAttributes extends Module
         $output = $updater->processRequest();
 
         if (Tools::isSubmit('submitStrikeOutAttributes')) {
-            Configuration::updateValue('STRIKEOUT_ENABLE_SIZE', (int)Tools::getValue('STRIKEOUT_ENABLE_SIZE'));
-            Configuration::updateValue('STRIKEOUT_ENABLE_COLOR', (int)Tools::getValue('STRIKEOUT_ENABLE_COLOR'));
-            Configuration::updateValue('STRIKEOUT_LINE_COLOR', Tools::getValue('STRIKEOUT_LINE_COLOR'));
-            Configuration::updateValue('STRIKEOUT_ALLOW_CLICK', (int)Tools::getValue('STRIKEOUT_ALLOW_CLICK'));
-            Configuration::updateValue('STRIKEOUT_SHOW_POPUP', (int)Tools::getValue('STRIKEOUT_SHOW_POPUP'));
-            Configuration::updateValue('STRIKEOUT_POPUP_TEXT', Tools::getValue('STRIKEOUT_POPUP_TEXT'));
+            $output .= $this->saveSettings();
+        }
 
-            $output .= $this->displayConfirmation($this->l('Configuración actualizada correctamente'));
+        if (!Configuration::get('PS_DISP_UNAVAILABLE_ATTR')) {
+            $output .= $this->displayWarning($this->l('PrestaShop está ocultando los atributos agotados, así que no hay nada que tachar. Activa «Mostrar atributos no disponibles en la página del producto» en Parámetros de la tienda > Configuración de productos.'));
         }
 
         $info = $updater->getInfo();
@@ -126,8 +157,62 @@ class StrikeOutAttributes extends Module
             : $output . $form . $panel;
     }
 
+    /** Valida y guarda el formulario. Devuelve el mensaje para mostrar */
+    protected function saveSettings()
+    {
+        $color = trim((string) Tools::getValue('STRIKEOUT_LINE_COLOR'));
+        $size = (int) Tools::getValue('STRIKEOUT_IMAGE_SIZE');
+        $errors = [];
+        if (!preg_match('/^#([0-9a-f]{3}|[0-9a-f]{6})$/i', $color)) {
+            $errors[] = $this->l('El color de la línea no es válido: tiene que ser del tipo #ff0000.');
+        }
+        if ($size < 16 || $size > 300) {
+            $errors[] = $this->l('El tamaño de la foto tiene que estar entre 16 y 300 píxeles.');
+        }
+        if ($errors) {
+            return $this->displayError(implode('<br>', $errors) . '<br>' . $this->l('No se ha guardado ningún cambio.'));
+        }
+
+        foreach (['STRIKEOUT_ENABLE_SIZE', 'STRIKEOUT_ENABLE_COLOR', 'STRIKEOUT_ALLOW_CLICK', 'STRIKEOUT_SHOW_POPUP', 'STRIKEOUT_COLOR_IMAGE'] as $key) {
+            Configuration::updateValue($key, (int) Tools::getValue($key));
+        }
+        Configuration::updateValue('STRIKEOUT_LINE_COLOR', $color);
+        Configuration::updateValue('STRIKEOUT_POPUP_TEXT', strip_tags((string) Tools::getValue('STRIKEOUT_POPUP_TEXT')));
+        Configuration::updateValue('STRIKEOUT_IMAGE_TYPE', (string) Tools::getValue('STRIKEOUT_IMAGE_TYPE'));
+        Configuration::updateValue('STRIKEOUT_IMAGE_SIZE', $size);
+
+        return $this->displayConfirmation($this->l('Configuración actualizada correctamente'));
+    }
+
+    /** Tipo de imagen elegido o, si no hay o ya no existe, el más pequeño de los de producto */
+    protected function getImageTypeName()
+    {
+        $chosen = (string) Configuration::get('STRIKEOUT_IMAGE_TYPE');
+        $smallest = null;
+        foreach (ImageType::getImagesTypes('products') as $type) {
+            if ($type['name'] === $chosen) {
+                return $chosen;
+            }
+            if ($smallest === null || (int) $type['width'] < (int) $smallest['width']) {
+                $smallest = $type;
+            }
+        }
+
+        return $smallest !== null ? $smallest['name'] : null;
+    }
+
     public function displayForm()
     {
+        $imageTypes = [];
+        foreach (ImageType::getImagesTypes('products') as $type) {
+            $imageTypes[] = [
+                'id' => $type['name'],
+                'name' => $type['name'] . ' (' . (int) $type['width'] . ' x ' . (int) $type['height'] . ')',
+            ];
+        }
+        $settings = $this->getSettings();
+        $settings['STRIKEOUT_IMAGE_TYPE'] = $this->getImageTypeName();
+
         $fields_form = [
             'form' => [
                 'legend' => [
@@ -139,7 +224,7 @@ class StrikeOutAttributes extends Module
                         'type' => 'switch',
                         'label' => $this->l('Tachar tallas no disponibles'),
                         'name' => 'STRIKEOUT_ENABLE_SIZE',
-                        'desc' => $this->l('Tacha las tallas que no tienen stock en el color seleccionado'),
+                        'desc' => $this->l('Tacha las tallas (y otros atributos que no sean color) sin stock en el color seleccionado'),
                         'is_bool' => true,
                         'values' => [
                             [
@@ -224,6 +309,44 @@ class StrikeOutAttributes extends Module
                         'desc' => $this->l('Texto que se mostrará en el popup'),
                         'lang' => false,
                     ],
+                    [
+                        'type' => 'switch',
+                        'label' => $this->l('Mostrar la foto en lugar del color'),
+                        'name' => 'STRIKEOUT_COLOR_IMAGE',
+                        'desc' => $this->l('En vez del cuadrado de color sale la foto asignada a las combinaciones de ese color. Si un color no tiene foto asignada, se queda como está. No se aplica si el color se elige en un desplegable.'),
+                        'is_bool' => true,
+                        'values' => [
+                            [
+                                'id' => 'active_on',
+                                'value' => 1,
+                                'label' => $this->l('Sí')
+                            ],
+                            [
+                                'id' => 'active_off',
+                                'value' => 0,
+                                'label' => $this->l('No')
+                            ]
+                        ],
+                    ],
+                    [
+                        'type' => 'select',
+                        'label' => $this->l('Imagen que se carga'),
+                        'name' => 'STRIKEOUT_IMAGE_TYPE',
+                        'desc' => $this->l('Tipo de imagen de producto. Elige uno igual o algo mayor que el tamaño de abajo para que se vea nítida.'),
+                        'options' => [
+                            'query' => $imageTypes,
+                            'id' => 'id',
+                            'name' => 'name',
+                        ],
+                    ],
+                    [
+                        'type' => 'text',
+                        'label' => $this->l('Tamaño de la foto'),
+                        'name' => 'STRIKEOUT_IMAGE_SIZE',
+                        'desc' => $this->l('Lado del cuadrado, entre 16 y 300 píxeles'),
+                        'suffix' => 'px',
+                        'class' => 'fixed-width-sm',
+                    ],
                 ],
                 'submit' => [
                     'title' => $this->l('Guardar'),
@@ -243,14 +366,7 @@ class StrikeOutAttributes extends Module
         $helper->currentIndex = $this->getModuleUrl();
         $helper->token = Tools::getAdminTokenLite('AdminModules');
         $helper->tpl_vars = [
-            'fields_value' => [
-                'STRIKEOUT_ENABLE_SIZE' => Configuration::get('STRIKEOUT_ENABLE_SIZE'),
-                'STRIKEOUT_ENABLE_COLOR' => Configuration::get('STRIKEOUT_ENABLE_COLOR'),
-                'STRIKEOUT_LINE_COLOR' => Configuration::get('STRIKEOUT_LINE_COLOR'),
-                'STRIKEOUT_ALLOW_CLICK' => Configuration::get('STRIKEOUT_ALLOW_CLICK'),
-                'STRIKEOUT_SHOW_POPUP' => Configuration::get('STRIKEOUT_SHOW_POPUP'),
-                'STRIKEOUT_POPUP_TEXT' => Configuration::get('STRIKEOUT_POPUP_TEXT'),
-            ],
+            'fields_value' => $settings,
             'languages' => $this->context->controller->getLanguages(),
             'id_language' => $this->context->language->id,
         ];
@@ -261,7 +377,13 @@ class StrikeOutAttributes extends Module
     public function hookDisplayHeader()
     {
         // Solo cargamos en páginas de producto
-        if ($this->context->controller->php_self !== 'product') {
+        if (!isset($this->context->controller->php_self) || $this->context->controller->php_self !== 'product') {
+            return;
+        }
+
+        $settings = $this->getSettings();
+        $data = $this->getProductData((bool) $settings['STRIKEOUT_COLOR_IMAGE']);
+        if (!$data) {
             return;
         }
 
@@ -280,14 +402,135 @@ class StrikeOutAttributes extends Module
         // Pasamos la configuración al JavaScript
         Media::addJsDef([
             'strikeoutConfig' => [
-                'enableSize' => (bool)Configuration::get('STRIKEOUT_ENABLE_SIZE'),
-                'enableColor' => (bool)Configuration::get('STRIKEOUT_ENABLE_COLOR'),
-                'lineColor' => Configuration::get('STRIKEOUT_LINE_COLOR'),
-                'allowClick' => (bool)Configuration::get('STRIKEOUT_ALLOW_CLICK'),
-                'showPopup' => (bool)Configuration::get('STRIKEOUT_SHOW_POPUP'),
-                'popupText' => Configuration::get('STRIKEOUT_POPUP_TEXT'),
+                'enableSize' => (bool) $settings['STRIKEOUT_ENABLE_SIZE'],
+                'enableColor' => (bool) $settings['STRIKEOUT_ENABLE_COLOR'],
+                'lineColor' => $settings['STRIKEOUT_LINE_COLOR'],
+                'allowClick' => (bool) $settings['STRIKEOUT_ALLOW_CLICK'],
+                'showPopup' => (bool) $settings['STRIKEOUT_SHOW_POPUP'],
+                'popupText' => $settings['STRIKEOUT_POPUP_TEXT'],
+                'imageSize' => (int) $settings['STRIKEOUT_IMAGE_SIZE'],
+                'product' => $data,
             ]
         ]);
+    }
+
+    /**
+     * Combinaciones del producto que se está viendo, con su disponibilidad real,
+     * y la foto de cada color si se pide. Vacío si no tiene combinaciones.
+     */
+    protected function getProductData($withImages)
+    {
+        $idLang = (int) $this->context->language->id;
+        $product = method_exists($this->context->controller, 'getProduct') ? $this->context->controller->getProduct() : null;
+        if (!Validate::isLoadedObject($product)) {
+            $product = new Product((int) Tools::getValue('id_product'), false, $idLang);
+        }
+        if (!Validate::isLoadedObject($product)) {
+            return [];
+        }
+        $rows = $product->getAttributesGroups($idLang);
+        if (!$rows) {
+            return [];
+        }
+
+        // Sin gestión de stock, o si se admiten pedidos sin stock, todo se puede comprar
+        $alwaysAvailable = !Configuration::get('PS_STOCK_MANAGEMENT')
+            || Product::isAvailableWhenOutOfStock(StockAvailable::outOfStock((int) $product->id));
+
+        $groups = [];
+        $combinations = [];
+        $colorNames = [];
+        foreach ($rows as $row) {
+            $idGroup = (int) $row['id_attribute_group'];
+            $idCombination = (int) $row['id_product_attribute'];
+            if (!isset($groups[$idGroup])) {
+                $groups[$idGroup] = ['id' => $idGroup, 'color' => $this->isColorGroup($row)];
+            }
+            if (!isset($combinations[$idCombination])) {
+                $combinations[$idCombination] = [
+                    'available' => $alwaysAvailable || (int) $row['quantity'] > 0,
+                    'attributes' => [],
+                ];
+            }
+            $combinations[$idCombination]['attributes'][$idGroup] = (int) $row['id_attribute'];
+            if ($groups[$idGroup]['color']) {
+                $colorNames[(int) $row['id_attribute']] = $row['attribute_name'];
+            }
+        }
+
+        return [
+            'id' => (int) $product->id,
+            'groups' => array_values($groups),
+            'combinations' => array_values($combinations),
+            'images' => $withImages ? $this->getColorImages($product, $combinations, $colorNames) : [],
+        ];
+    }
+
+    /** Grupo de tipo color, o llamado color aunque se muestre con botones */
+    protected function isColorGroup(array $row)
+    {
+        if (!empty($row['is_color_group'])) {
+            return true;
+        }
+        foreach (['color', 'colour', 'couleur', 'farbe'] as $name) {
+            if (stripos($row['group_name'], $name) !== false) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Foto de cada color. Si un color tiene varias, se prefiere la que comparte con
+     * menos colores (una foto general asignada a todo no sirve para distinguirlos).
+     */
+    protected function getColorImages($product, array $combinations, array $colorNames)
+    {
+        $idLang = (int) $this->context->language->id;
+        $assigned = $product->getCombinationImages($idLang);
+        if (!$assigned || !$colorNames) {
+            return [];
+        }
+
+        $byColor = [];
+        $usedBy = [];
+        foreach ($combinations as $idCombination => $combination) {
+            if (empty($assigned[$idCombination])) {
+                continue;
+            }
+            foreach ($combination['attributes'] as $idAttribute) {
+                if (!isset($colorNames[$idAttribute])) {
+                    continue;
+                }
+                foreach ($assigned[$idCombination] as $image) {
+                    $idImage = (int) $image['id_image'];
+                    $byColor[$idAttribute][$idImage] = $idImage;
+                    $usedBy[$idImage][$idAttribute] = true;
+                }
+            }
+        }
+
+        $rewrite = is_array($product->link_rewrite)
+            ? (isset($product->link_rewrite[$idLang]) ? $product->link_rewrite[$idLang] : reset($product->link_rewrite))
+            : $product->link_rewrite;
+        $type = $this->getImageTypeName();
+        $images = [];
+        foreach ($byColor as $idAttribute => $ids) {
+            $best = 0;
+            foreach ($ids as $idImage) {
+                if ($best === 0 || count($usedBy[$idImage]) < count($usedBy[$best])) {
+                    $best = $idImage;
+                }
+            }
+            $images[] = [
+                'id' => (int) $idAttribute,
+                'name' => $colorNames[$idAttribute],
+                'url' => $this->context->link->getImageLink($rewrite, (string) $best, $type),
+            ];
+        }
+
+        return $images;
     }
 
     public function hookDisplayFooterProduct()

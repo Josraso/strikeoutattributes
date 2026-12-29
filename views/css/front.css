@@ -2,13 +2,12 @@
  * Strike Out Attributes - Frontend Styles
  */
 
-/* Estilo base para elementos tachados */
+/* Elemento tachado */
 .strikeout-unavailable {
     position: relative;
     opacity: 0.5;
 }
 
-/* Línea diagonal de tachado */
 .strikeout-unavailable::before {
     content: '';
     position: absolute;
@@ -17,66 +16,61 @@
     right: 0;
     height: 2px;
     background-color: var(--strikeout-line-color, #ff0000);
-    transform: translateY(-50%) rotate(-15deg);
+    transform: translateY(-50%) rotate(-45deg);
     pointer-events: none;
     z-index: 1;
 }
 
-/* Deshabilitar clicks si está configurado */
-.strikeout-unavailable.strikeout-no-click {
-    pointer-events: none;
-    cursor: not-allowed;
+.strikeout-no-click {
+    cursor: not-allowed !important;
 }
 
-/* Popup tooltip */
+/* Un input deshabilitado se traga los eventos del ratón: que lleguen al elemento visible */
+input[data-strikeout-disabled] {
+    pointer-events: none;
+}
+
+/* En los desplegables no se puede dibujar la línea */
+option.strikeout-unavailable {
+    color: #999;
+    text-decoration: line-through;
+}
+
+/* Foto en lugar del color */
+.strikeout-image {
+    display: inline-block !important;
+    box-sizing: border-box !important;
+    width: var(--strikeout-image-size, 50px) !important;
+    height: var(--strikeout-image-size, 50px) !important;
+    min-width: 0 !important;
+    padding: 0 !important;
+    background-color: #fff !important;
+    background-position: center !important;
+    background-repeat: no-repeat !important;
+    background-size: cover !important;
+    font-size: 0 !important;
+}
+
+input:checked + .strikeout-image {
+    outline: 2px solid currentColor;
+    outline-offset: 1px;
+}
+
+/* Aviso al pasar el ratón o tocar */
 .strikeout-popup {
     position: fixed;
-    background: rgba(0, 0, 0, 0.85);
-    color: white;
+    display: none;
+    max-width: calc(100vw - 20px);
     padding: 8px 12px;
     border-radius: 4px;
-    font-size: 13px;
-    z-index: 9999;
-    pointer-events: none;
-    white-space: nowrap;
-    display: none;
+    background: rgba(0, 0, 0, 0.85);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+    color: #fff;
+    font-size: 13px;
+    pointer-events: none;
+    z-index: 9999;
 }
 
 .strikeout-popup.show {
     display: block;
-}
-
-/* Compatibilidad con diferentes themes */
-
-/* Theme Classic / Warehouse */
-.product-variants .input-radio + span.strikeout-unavailable,
-.product-variants .input-color.strikeout-unavailable {
-    position: relative;
-}
-
-/* Para selectores de color tipo cuadrado */
-.product-variants .input-color.strikeout-unavailable::before {
-    border-radius: 50%;
-}
-
-/* Para botones de talla */
-.product-variants-item input[type="radio"] + span.strikeout-unavailable {
-    background-color: transparent;
-}
-
-/* Optima Theme compatibility */
-.product-variants .product-variants-item label.strikeout-unavailable {
-    position: relative;
-}
-
-/* Para imágenes de color en Warehouse */
-.product-variants .input-color img.strikeout-unavailable::before {
-    border-radius: inherit;
-}
-
-/* Asegurar que el tachado sea visible sobre imágenes */
-.strikeout-unavailable img::before {
-    background-color: var(--strikeout-line-color, #ff0000);
-    opacity: 1;
 }
